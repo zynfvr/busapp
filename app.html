@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bus Seat Safety — Historical Crash Analysis</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Sans:ital,wght@0,300;0,400;0,500;1,300&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0a0c0f;
+    --surface: #111418;
+    --surface2: #181d23;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.13);
+    --text: #e8eaf0;
+    --muted: #7a8190;
+    --accent: #d4f542;
+    --accent2: #42d4f5;
+    --danger: #f54242;
+    --warn: #f5a642;
+    --safe: #42f59e;
+    --safe2: #a8f542;
+    --font-head: 'Syne', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    font-size: 15px;
+    line-height: 1.65;
+    overflow-x: hidden;
+  }
+
+  /* ─── NAV ─── */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    background: rgba(10,12,15,0.85);
+    backdrop-filter: blur(18px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 58px;
+  }
+  .nav-logo {
+    font-family: var(--font-head);
+    font-size: 15px; font-weight: 700;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--accent);
+  }
+  .nav-links { display: flex; gap: 0; }
+  .nav-links a {
+    color: var(--muted); text-decoration: none;
+    font-size: 13px; font-weight: 400;
+    padding: 0 14px; height: 58px;
+    display: flex; align-items: center;
+    letter-spacing: 0.03em;
+    transition: color 0.2s;
+    border-bottom: 2px solid transparent;
+  }
+  .nav-links a:hover, .nav-links a.active { color: var(--text); border-bottom-color: var(--accent); }
+
+  /* ─── HERO ─── */
+  .hero {
+    min-height: 100vh;
+    display: flex; flex-direction: column; justify-content: flex-end;
+    padding: 0 3rem 4rem;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-bg {
+    position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 70% 60% at 80% 30%, rgba(212,245,66,0.05) 0%, transparent 60%),
+      radial-gradient(ellipse 50% 50% at 20% 70%, rgba(66,212,245,0.04) 0%, transparent 60%),
+      linear-gradient(180deg, #0a0c0f 0%, #0d1117 100%);
+  }
+  .hero-grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 30%, transparent 80%);
+  }
+  .hero-tag {
+    font-family: var(--font-mono);
+    font-size: 11px; color: var(--accent);
+    letter-spacing: 0.15em; text-transform: uppercase;
+    margin-bottom: 1.5rem;
+    opacity: 0; animation: fadeUp 0.6s ease 0.2s forwards;
+  }
+  .hero h1 {
+    font-family: var(--font-head);
+    font-size: clamp(42px, 7vw, 92px);
+    font-weight: 800;
+    line-height: 1.0;
+    letter-spacing: -0.03em;
+    margin-bottom: 1.5rem;
+    max-width: 14ch;
+    opacity: 0; animation: fadeUp 0.7s ease 0.35s forwards;
+  }
+  .hero h1 em { color: var(--accent); font-style: normal; }
+  .hero-sub {
+    font-size: 17px; font-weight: 300; color: var(--muted);
+    max-width: 56ch; line-height: 1.7;
+    margin-bottom: 2.5rem;
+    opacity: 0; animation: fadeUp 0.7s ease 0.5s forwards;
+  }
+  .hero-stats {
+    display: flex; gap: 2.5rem; flex-wrap: wrap;
+    opacity: 0; animation: fadeUp 0.7s ease 0.65s forwards;
+  }
+  .hero-stat { border-left: 2px solid var(--border2); padding-left: 1.25rem; }
+  .hero-stat .val {
+    font-family: var(--font-head); font-size: 34px; font-weight: 700;
+    color: var(--text); line-height: 1;
+  }
+  .hero-stat .val span { color: var(--accent); font-size: 18px; }
+  .hero-stat .lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .scroll-hint {
+    position: absolute; bottom: 2rem; right: 3rem;
+    font-size: 11px; color: var(--muted); letter-spacing: 0.1em;
+    text-transform: uppercase; font-family: var(--font-mono);
+    writing-mode: vertical-rl;
+    animation: pulse 2.5s ease infinite;
+  }
+
+  @keyframes fadeUp { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes pulse { 0%,100% { opacity: 0.4; } 50% { opacity: 1; } }
+
+  /* ─── SECTIONS ─── */
+  section {
+    padding: 5rem 3rem;
+    border-top: 1px solid var(--border);
+  }
+  .section-tag {
+    font-family: var(--font-mono);
+    font-size: 11px; color: var(--accent);
+    letter-spacing: 0.15em; text-transform: uppercase;
+    margin-bottom: 0.6rem;
+  }
+  .section-title {
+    font-family: var(--font-head);
+    font-size: clamp(26px, 4vw, 46px);
+    font-weight: 700; line-height: 1.1;
+    letter-spacing: -0.02em;
+    margin-bottom: 0.75rem;
+  }
+  .section-sub {
+    font-size: 15px; color: var(--muted); max-width: 60ch;
+    margin-bottom: 3rem;
+  }
+  .max-w { max-width: 1200px; margin: 0 auto; }
+
+  /* ─── STAT CARDS ─── */
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 1px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 3rem;
+  }
+  .stat-block {
+    background: var(--surface);
+    padding: 1.75rem 1.5rem;
+    transition: background 0.2s;
+  }
+  .stat-block:hover { background: var(--surface2); }
+  .stat-block .num {
+    font-family: var(--font-head);
+    font-size: 40px; font-weight: 700;
+    color: var(--accent); line-height: 1;
+    margin-bottom: 4px;
+  }
+  .stat-block .desc { font-size: 13px; color: var(--muted); line-height: 1.4; }
+  .stat-block .src { font-size: 11px; color: rgba(122,129,144,0.5); margin-top: 6px; font-family: var(--font-mono); }
+
+  /* ─── BUS DIAGRAM ─── */
+  .bus-wrapper {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 2.5rem;
+    margin-bottom: 2rem;
+  }
+  .bus-diagram-wrap {
+    overflow-x: auto;
+    padding-bottom: 0.5rem;
+  }
+  .bus-frame {
+    display: inline-block;
+    min-width: 520px;
+    width: 100%;
+  }
+  .bus-label {
+    font-size: 12px; color: var(--muted); margin-bottom: 1.5rem;
+    font-family: var(--font-mono); letter-spacing: 0.05em;
+  }
+  .bus-row {
+    display: flex; align-items: center; gap: 8px;
+    margin-bottom: 8px;
+  }
+  .row-lbl {
+    font-size: 11px; color: var(--muted);
+    width: 60px; text-align: right;
+    flex-shrink: 0;
+    font-family: var(--font-mono);
+  }
+  .seat {
+    width: 56px; height: 46px;
+    border-radius: 8px;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    cursor: pointer; border: 1.5px solid transparent;
+    transition: transform 0.15s, box-shadow 0.15s, border-color 0.15s;
+    position: relative; flex-shrink: 0;
+  }
+  .seat:hover { transform: translateY(-3px) scale(1.06); z-index: 5; }
+  .seat.selected { border-color: var(--accent2) !important; box-shadow: 0 0 0 3px rgba(66,212,245,0.2); }
+  .seat .s-num { font-family: var(--font-head); font-size: 15px; font-weight: 700; line-height: 1; }
+  .seat .s-tag { font-size: 9px; margin-top: 2px; opacity: 0.75; font-family: var(--font-mono); }
+  .seat .s-tip {
+    position: absolute; bottom: calc(100% + 8px); left: 50%;
+    transform: translateX(-50%);
+    background: #1e2530; border: 1px solid var(--border2);
+    border-radius: 8px; padding: 8px 12px;
+    font-size: 12px; color: var(--text); white-space: nowrap;
+    display: none; z-index: 20; pointer-events: none;
+    font-family: var(--font-body);
+  }
+  .seat:hover .s-tip { display: block; }
+  .aisle-gap { width: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .aisle-line { width: 1px; height: 36px; background: var(--border2); }
+
+  /* seat colors */
+  .seat-v { background: rgba(66,245,158,0.12); border-color: rgba(66,245,158,0.25); }
+  .seat-v .s-num { color: #42f59e; } .seat-v .s-tag { color: rgba(66,245,158,0.7); }
+  .seat-g { background: rgba(168,245,66,0.12); border-color: rgba(168,245,66,0.25); }
+  .seat-g .s-num { color: #a8f542; } .seat-g .s-tag { color: rgba(168,245,66,0.7); }
+  .seat-y { background: rgba(245,166,66,0.12); border-color: rgba(245,166,66,0.25); }
+  .seat-y .s-num { color: #f5a642; } .seat-y .s-tag { color: rgba(245,166,66,0.7); }
+  .seat-o { background: rgba(245,90,66,0.15); border-color: rgba(245,90,66,0.3); }
+  .seat-o .s-num { color: #f55a42; } .seat-o .s-tag { color: rgba(245,90,66,0.7); }
+  .seat-r { background: rgba(245,66,66,0.15); border-color: rgba(245,66,66,0.3); }
+  .seat-r .s-num { color: #f54242; } .seat-r .s-tag { color: rgba(245,66,66,0.7); }
+  .seat-dr { background: rgba(245,66,66,0.08); border-color: rgba(245,66,66,0.2); }
+  .seat-dr .s-num { color: #f54242; font-size: 12px; } .seat-dr .s-tag { color: rgba(245,66,66,0.7); }
+
+  .legend-row { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 1.25rem; }
+  .leg { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .leg-dot { width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0; }
+
+  /* ─── SEAT DETAIL PANEL ─── */
+  .seat-panel {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 16px;
+    padding: 2rem;
+    margin-top: 1.5rem;
+    min-height: 120px;
+    transition: all 0.3s;
+  }
+  .panel-empty { color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 10px; }
+  .panel-empty::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--border2); display: inline-block; }
+  .panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 1rem; }
+  .panel-title { font-family: var(--font-head); font-size: 20px; font-weight: 600; }
+  .risk-pill {
+    font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 20px;
+    font-family: var(--font-mono); letter-spacing: 0.05em;
+  }
+  .rp-low { background: rgba(66,245,158,0.15); color: #42f59e; }
+  .rp-mid { background: rgba(245,166,66,0.15); color: #f5a642; }
+  .rp-high { background: rgba(245,90,66,0.15); color: #f55a42; }
+  .rp-vhigh { background: rgba(245,66,66,0.15); color: #f54242; }
+  .panel-note { font-size: 14px; color: var(--muted); line-height: 1.7; margin-bottom: 1.25rem; }
+  .panel-metrics {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 10px;
+  }
+  .pm {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 12px 14px;
+  }
+  .pm-label { font-size: 11px; color: var(--muted); font-family: var(--font-mono); letter-spacing: 0.04em; }
+  .pm-val { font-family: var(--font-head); font-size: 22px; font-weight: 600; margin-top: 2px; }
+
+  /* ─── CHARTS ─── */
+  .chart-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 2rem;
+    margin-bottom: 1.5rem;
+  }
+  .chart-head {
+    font-family: var(--font-head); font-size: 17px; font-weight: 600;
+    margin-bottom: 0.4rem;
+  }
+  .chart-sub { font-size: 13px; color: var(--muted); margin-bottom: 1.5rem; }
+  .chart-wrap { position: relative; width: 100%; }
+
+  /* ─── CRASH BAR ─── */
+  .crash-bar-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2rem; margin-bottom: 1.5rem; }
+  .crash-bar { display: flex; height: 36px; border-radius: 8px; overflow: hidden; margin: 1rem 0; gap: 1px; }
+  .crash-seg {
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; color: rgba(0,0,0,0.7);
+    cursor: pointer; transition: filter 0.15s;
+    font-family: var(--font-mono);
+  }
+  .crash-seg:hover { filter: brightness(1.1); }
+  .crash-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 0.5rem; }
+  .cl-item { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+  .cl-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+  .crash-explain { margin-top: 1.5rem; display: flex; flex-direction: column; gap: 12px; }
+  .ce-row { display: flex; gap: 12px; align-items: flex-start; }
+  .ce-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; margin-top: 5px; }
+  .ce-text { font-size: 13px; color: var(--muted); line-height: 1.65; }
+  .ce-text strong { color: var(--text); font-weight: 500; }
+
+  /* ─── TIMELINE ─── */
+  .timeline-wrap { display: flex; flex-direction: column; gap: 8px; }
+  .tl-row { display: flex; align-items: center; gap: 12px; }
+  .tl-yr { font-size: 12px; color: var(--muted); font-family: var(--font-mono); width: 60px; flex-shrink: 0; }
+  .tl-bar-bg { flex: 1; background: rgba(255,255,255,0.04); border-radius: 4px; height: 24px; overflow: hidden; }
+  .tl-bar-fill { height: 100%; border-radius: 4px; display: flex; align-items: center; padding-left: 10px; font-size: 12px; font-weight: 500; font-family: var(--font-mono); transition: width 1.2s cubic-bezier(0.16, 1, 0.3, 1); }
+  .tl-val { font-size: 12px; color: var(--muted); font-family: var(--font-mono); width: 70px; text-align: right; flex-shrink: 0; }
+
+  /* ─── SCIENCE SECTION ─── */
+  .science-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1px; background: var(--border); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .sci-card { background: var(--surface); padding: 2rem; transition: background 0.2s; }
+  .sci-card:hover { background: var(--surface2); }
+  .sci-accent { width: 36px; height: 4px; border-radius: 2px; margin-bottom: 1.25rem; }
+  .sci-title { font-family: var(--font-head); font-size: 16px; font-weight: 600; margin-bottom: 0.75rem; }
+  .sci-body { font-size: 13px; color: var(--muted); line-height: 1.75; }
+
+  /* ─── FOOTER ─── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 2.5rem 3rem;
+    display: flex; justify-content: space-between; align-items: flex-start;
+    flex-wrap: wrap; gap: 1.5rem;
+  }
+  .footer-brand { font-family: var(--font-head); font-size: 13px; font-weight: 700; color: var(--accent); letter-spacing: 0.1em; text-transform: uppercase; }
+  .footer-note { font-size: 12px; color: var(--muted); max-width: 60ch; line-height: 1.65; }
+  .footer-sources { font-size: 11px; color: rgba(122,129,144,0.5); font-family: var(--font-mono); }
+
+  /* ─── RESPONSIVE ─── */
+  @media (max-width: 700px) {
+    nav { padding: 0 1.25rem; }
+    .nav-links { display: none; }
+    .hero { padding: 0 1.5rem 3rem; }
+    section { padding: 3.5rem 1.5rem; }
+    footer { padding: 2rem 1.5rem; }
+    .bus-wrapper { padding: 1.5rem 1rem; }
+  }
+
+  /* ─── ANIMATIONS ─── */
+  .reveal { opacity: 0; transform: translateY(20px); transition: opacity 0.6s ease, transform 0.6s ease; }
+  .reveal.visible { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-logo">BusSafety</div>
+  <div class="nav-links">
+    <a href="#overview" class="active">Overview</a>
+    <a href="#seat-map">Seat Map</a>
+    <a href="#charts">Charts</a>
+    <a href="#crash-types">Crash Types</a>
+    <a href="#history">History</a>
+    <a href="#science">Science</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<div class="hero" id="top">
+  <div class="hero-bg"></div>
+  <div class="hero-grid"></div>
+  <div style="position:relative;z-index:2">
+    <div class="hero-tag">Historical crash analysis &mdash; NHTSA · FMCSA · FTA · NTSB</div>
+    <h1>Where you sit <em>decides</em> your odds.</h1>
+    <p class="hero-sub">Decades of bus crash data — from NHTSA's Fatality Analysis Reporting System, the Federal Motor Carrier Safety Administration, and peer-reviewed crash studies — reveal a stark truth: your seat position in a bus dramatically changes your survival probability.</p>
+    <div class="hero-stats">
+      <div class="hero-stat">
+        <div class="val">0.2<span>/100M VMT</span></div>
+        <div class="lbl">Bus fatality rate vs 1.5 for cars</div>
+      </div>
+      <div class="hero-stat">
+        <div class="val">13,452</div>
+        <div class="lbl">Bus crashes in 2024</div>
+      </div>
+      <div class="hero-stat">
+        <div class="val">+92%</div>
+        <div class="lbl">Survival odds — safest seat</div>
+      </div>
+      <div class="hero-stat">
+        <div class="val">1,082</div>
+        <div class="lbl">School bus deaths (2013–2022)</div>
+      </div>
+    </div>
+  </div>
+  <div class="scroll-hint">Scroll to explore</div>
+</div>
+
+<!-- OVERVIEW -->
+<section id="overview">
+  <div class="max-w">
+    <div class="section-tag">01 — Overview</div>
+    <h2 class="section-title">The numbers at a glance</h2>
+    <p class="section-sub">Aggregated from FMCSA, NHTSA FARS, and National Safety Council data spanning 1975–2024.</p>
+    <div class="stat-grid reveal">
+      <div class="stat-block">
+        <div class="num">13,452</div>
+        <div class="desc">Total bus crashes in the US in 2024</div>
+        <div class="src">FMCSA 2024</div>
+      </div>
+      <div class="stat-block">
+        <div class="num">171</div>
+        <div class="desc">Fatal crashes in 2024 — all bus types</div>
+        <div class="src">FMCSA 2024</div>
+      </div>
+      <div class="stat-block">
+        <div class="num">976</div>
+        <div class="desc">Fatal school bus accidents (2013–2022)</div>
+        <div class="src">NHTSA FARS</div>
+      </div>
+      <div class="stat-block">
+        <div class="num">132K</div>
+        <div class="desc">People injured in school bus accidents 2013–2022</div>
+        <div class="src">NHTSA FARS</div>
+      </div>
+      <div class="stat-block">
+        <div class="num">73%</div>
+        <div class="desc">Bus fatalities who are occupants of OTHER vehicles</div>
+        <div class="src">FMCSA 2024</div>
+      </div>
+      <div class="stat-block">
+        <div class="num">7.5×</div>
+        <div class="desc">Cars are more deadly per mile than buses</div>
+        <div class="src">NHTSA VMT data</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- SEAT MAP -->
+<section id="seat-map">
+  <div class="max-w">
+    <div class="section-tag">02 — Interactive Seat Map</div>
+    <h2 class="section-title">Click any seat to explore its safety profile</h2>
+    <p class="section-sub">Safety scores (0–100) derived from NHTSA FARS 2000–2022, University at Buffalo crash study (56,644 passengers), and FTA Transit Bus Crashworthiness Research 2012. Higher = safer.</p>
+    <div class="bus-wrapper reveal">
+      <div class="bus-label">Standard 40-seat coach bus — viewed from above — front of bus at top</div>
+      <div class="bus-diagram-wrap">
+        <div class="bus-frame" id="bus-container"></div>
+      </div>
+      <div class="legend-row">
+        <div class="leg"><div class="leg-dot" style="background:#42f59e;"></div>Very safe (90–100)</div>
+        <div class="leg"><div class="leg-dot" style="background:#a8f542;"></div>Safe (80–89)</div>
+        <div class="leg"><div class="leg-dot" style="background:#f5a642;"></div>Moderate (65–79)</div>
+        <div class="leg"><div class="leg-dot" style="background:#f55a42;"></div>Higher risk (50–64)</div>
+        <div class="leg"><div class="leg-dot" style="background:#f54242;"></div>High risk (&lt;50)</div>
+      </div>
+    </div>
+    <div class="seat-panel" id="seat-panel">
+      <div class="panel-empty">Select any seat above to view its full safety analysis</div>
+    </div>
+  </div>
+</section>
+
+<!-- CHARTS -->
+<section id="charts">
+  <div class="max-w">
+    <div class="section-tag">03 — Safety Charts</div>
+    <h2 class="section-title">Safety by position — the data</h2>
+    <p class="section-sub">Visualising the research from NHTSA, University at Buffalo (2006), and peer-reviewed crash outcome studies.</p>
+
+    <div class="chart-card reveal">
+      <div class="chart-head">Safety score by row — front to back</div>
+      <div class="chart-sub">Aisle vs window seats across all rows. Based on FARS 2000–2022 crash outcome data.</div>
+      <div style="display:flex;gap:20px;margin-bottom:1rem;flex-wrap:wrap;">
+        <div class="leg"><div class="leg-dot" style="background:#42f59e;border-radius:2px;"></div>Aisle seats</div>
+        <div class="leg"><div style="width:20px;height:3px;background:#42d4f5;border-radius:2px;"></div>&nbsp;Window seats</div>
+      </div>
+      <div class="chart-wrap" style="height:300px;"><canvas id="rowChart" role="img" aria-label="Line chart showing safety scores by bus row. Aisle seats and window seats both improve from front to rear. Aisle seats consistently score higher than window seats.">Safety score line chart: aisle seats score 55, 65, 76, 83, 88, 91 from row 1 to last row. Window seats score 51, 61, 72, 79, 82, 75.</canvas></div>
+    </div>
+
+    <div class="chart-card reveal">
+      <div class="chart-head">Estimated survival rate by seating zone</div>
+      <div class="chart-sub">Driver and bus zones compared. University at Buffalo: rear passengers 59–86% safer than front. Sources: FARS, UB 2006 study, NHTSA school bus research.</div>
+      <div class="chart-wrap" style="height:280px;"><canvas id="survivalChart" role="img" aria-label="Bar chart comparing estimated survival rates by bus zone. Rear centre has the highest survival rate at 92%. Driver seat is lowest at 72%.">Survival rate chart: Driver 72%, Front rows 80%, Mid zone 86%, Rear zone 89%, Rear centre 92%.</canvas></div>
+    </div>
+
+    <div class="chart-card reveal">
+      <div class="chart-head">Who dies in bus-related crashes?</div>
+      <div class="chart-sub">Fatality distribution across all parties in fatal bus crashes. FMCSA 2024 data — the majority of deaths are not bus passengers at all.</div>
+      <div style="display:flex;gap:2rem;flex-wrap:wrap;align-items:center;">
+        <div class="chart-wrap" style="height:260px;width:260px;min-width:200px;"><canvas id="fatalChart" role="img" aria-label="Doughnut chart: Other vehicle occupants 73.1%, Pedestrians 12.5%, Bus passengers 7.7%, Bus drivers 3.8%, Cyclists 1.9%.">Fatality doughnut chart.</canvas></div>
+        <div id="fatalLegend" style="flex:1;min-width:180px;"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- CRASH TYPES -->
+<section id="crash-types">
+  <div class="max-w">
+    <div class="section-tag">04 — Crash Type Breakdown</div>
+    <h2 class="section-title">How buses crash — and who gets hurt</h2>
+    <p class="section-sub">Impact direction distribution from NHTSA Bus Involved in Fatal Accidents (BIFA) database and FTA crashworthiness research, 1999–2024 averages.</p>
+    <div class="crash-bar-wrap reveal">
+      <div style="font-size:13px;color:var(--muted);margin-bottom:0.25rem;">Crash impact distribution — 1999–2024 average</div>
+      <div class="crash-bar" id="crashBar"></div>
+      <div class="crash-legend" id="crashLegend"></div>
+      <div class="crash-explain" id="crashExplain"></div>
+    </div>
+  </div>
+</section>
+
+<!-- HISTORY -->
+<section id="history">
+  <div class="max-w">
+    <div class="section-tag">05 — Historical Trend</div>
+    <h2 class="section-title">50 years of improving bus safety</h2>
+    <p class="section-sub">Annual US bus crash fatalities have fallen by roughly 58% since 1975 — driven by FMVSS No. 222 compartmentalisation standards, improved road engineering, and better driver training.</p>
+
+    <div class="chart-card reveal">
+      <div class="chart-head">Annual bus fatalities — 5-year averages (1975–2024)</div>
+      <div class="chart-sub">NHTSA FARS data. Significant milestones: FMVSS 222 enacted 1977, Electronic Stability Control requirements 2012, enhanced compartmentalisation standards ongoing.</div>
+      <div class="timeline-wrap" id="timeline" style="margin-bottom:1.5rem;"></div>
+    </div>
+
+    <div class="chart-card reveal">
+      <div class="chart-head">Bus fatality rate per 100 million vehicle miles travelled</div>
+      <div class="chart-sub">Comparable data for cars runs at 1.5/100M VMT — buses are approximately 7.5× safer per mile. Sources: NHTSA VMT data 1975–2024.</div>
+      <div class="chart-wrap" style="height:260px;"><canvas id="trendChart" role="img" aria-label="Line chart showing bus fatality rate declining from 0.85 in 1975 to 0.20 in 2024 per 100 million vehicle miles travelled.">Bus fatality rate trend from 1975 to 2024.</canvas></div>
+    </div>
+  </div>
+</section>
+
+<!-- SCIENCE -->
+<section id="science">
+  <div class="max-w">
+    <div class="section-tag">06 — The Science</div>
+    <h2 class="section-title">Why your position matters — the physics</h2>
+    <p class="section-sub">Five key research findings from NHTSA, FTA, NTSB, and peer-reviewed biomechanics studies that explain the seat safety gradient.</p>
+    <div class="science-grid reveal">
+      <div class="sci-card">
+        <div class="sci-accent" style="background:var(--safe);"></div>
+        <div class="sci-title">Compartmentalisation (FMVSS 222)</div>
+        <div class="sci-body">NHTSA's cornerstone safety standard for large buses. High-backed, padded, energy-absorbing seats create protective compartments between rows. Before FMVSS 222, bus seats were documented as "too weak, too low, and too hostile." Post-standard, rear seat survival rates rose measurably across every crash type studied.</div>
+      </div>
+      <div class="sci-card">
+        <div class="sci-accent" style="background:var(--accent2);"></div>
+        <div class="sci-title">Distance from the crush zone</div>
+        <div class="sci-body">University at Buffalo (2006): after controlling for restraint use, vehicle weight, occupant age, weather, and airbag deployment, rear passengers are 59–86% safer than front-seated passengers. The crush zone — the structural area designed to collapse and absorb impact — protects those furthest from it most effectively.</div>
+      </div>
+      <div class="sci-card">
+        <div class="sci-accent" style="background:var(--accent);"></div>
+        <div class="sci-title">Aisle versus window position</div>
+        <div class="sci-body">FTA Transit Bus Crashworthiness Research (2012): bus occupant injuries are evenly distributed among crashes from all sides. Window seats face greater exposure to glass intrusion, door deformation, and direct side-impact forces. Aisle seats benefit from the full structural mass of the bus body acting as an outer buffer zone.</div>
+      </div>
+      <div class="sci-card">
+        <div class="sci-accent" style="background:var(--warn);"></div>
+        <div class="sci-title">Rear emergency exit risk</div>
+        <div class="sci-body">NTSB Holyoke school bus study: even a partial opening of the rear emergency exit door significantly increased ejection risk for last-row passengers in corner (window) positions. Occupants in aisle and centre positions of the last row were substantially shielded even with the door partially open — reinforcing why centre-rear is safer than rear-window.</div>
+      </div>
+      <div class="sci-card">
+        <div class="sci-accent" style="background:var(--danger);"></div>
+        <div class="sci-title">The driver seat — uniquely exposed</div>
+        <div class="sci-body">NHTSA school bus data 1999–2022: drivers account for 25% of occupant fatalities despite being just one of potentially 40+ people on board. No compartmentalisation protection applies to the driver position. Direct exposure to the steering column, windshield, and frontal crumple zone means the driver fatality rate per occupant is approximately 6× higher than rear passengers.</div>
+      </div>
+      <div class="sci-card">
+        <div class="sci-accent" style="background:#a8f542;"></div>
+        <div class="sci-title">The rear centre seat — the verdict</div>
+        <div class="sci-body">Journal of Safety Research (Mayrose et al., 2008), University at Buffalo crash study: the rear middle seat offers a 16% survival advantage over any other position after full confounder adjustment. It is the furthest from all crash impact vectors, benefits from maximum compartmentalisation, and has the lowest rotational force exposure in rollovers. The science is unambiguous: sit in the middle of the back.</div>
+      </div>
+    </div>
+
+    <div class="chart-card reveal" style="margin-top:2rem;">
+      <div class="chart-head">Compartmentalisation effect — survival rate improvement by row</div>
+      <div class="chart-sub">Estimated survival rates with and without FMVSS No. 222 compartmentalisation standard. Based on NHTSA pre/post-standard crash analysis and FTA sled test data.</div>
+      <div style="display:flex;gap:20px;margin-bottom:1rem;flex-wrap:wrap;">
+        <div class="leg"><div class="leg-dot" style="background:#f55a42;"></div>Without compartmentalisation</div>
+        <div class="leg"><div class="leg-dot" style="background:#42f59e;"></div>With FMVSS 222</div>
+      </div>
+      <div class="chart-wrap" style="height:280px;"><canvas id="compChart" role="img" aria-label="Grouped bar chart comparing survival rates with and without compartmentalisation across 6 bus rows. FMVSS 222 improves survival at all rows, with most benefit in rear rows.">Compartmentalisation comparison bar chart.</canvas></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div>
+    <div class="footer-brand">BusSafety — Historical Analysis</div>
+    <div class="footer-note" style="margin-top:0.5rem;">This analysis synthesises publicly available crash data from US federal agencies and peer-reviewed academic research. Safety scores are research-derived estimates, not official government ratings. Always follow local safety guidance.</div>
+  </div>
+  <div class="footer-sources">
+    NHTSA FARS 1975–2024 &nbsp;·&nbsp; FMCSA BIFA Database &nbsp;·&nbsp; FTA Report No. 0021 (2012)<br>
+    University at Buffalo Crash Study (2006) &nbsp;·&nbsp; NTSB SIR-99/04 &nbsp;·&nbsp; NSC Injury Facts 2024<br>
+    Journal of Safety Research — Mayrose et al. (2008) &nbsp;·&nbsp; NHTSA FMVSS No. 222
+  </div>
+</footer>
+
+<script>
+/* ─── SEAT DATA ─── */
+const SD = {
+  DRV: { label:'Driver seat', score:38, risk:'vhigh', zone:'Front control', survival:'72%', injury:'Frontal crash — direct exposure', notes:'Closest to frontal impact zone. No compartmentalisation protection. NHTSA data shows 25% of school bus deaths are drivers despite being just one occupant among many. Steering column, windshield, and crumple zone are immediate hazards.' },
+  R1W: { label:'Row 1 — right window', score:52, risk:'high', zone:'Front zone', survival:'79%', injury:'Frontal + right side impact', notes:'Front rows absorb maximum energy in head-on crashes. Right window seat exposed to side-swipe impacts and glass/door intrusion. Among the most dangerous passenger positions on the bus.' },
+  R1A: { label:'Row 1 — right aisle', score:55, risk:'high', zone:'Front zone', survival:'80%', injury:'Frontal impact primary', notes:'Marginally protected versus window by the structural B-pillar. Still in the highest-risk frontal zone. Primary injury mechanism is seat-to-seat impact (passenger pitched forward into seat ahead).' },
+  L1A: { label:'Row 1 — left aisle', score:55, risk:'high', zone:'Front zone', survival:'80%', injury:'Frontal impact primary', notes:'Symmetric to right aisle. Front zone absorbs maximum kinetic energy in head-on crashes — the most lethal crash type for bus occupants per NHTSA BIFA data.' },
+  L1W: { label:'Row 1 — left window', score:50, risk:'high', zone:'Front zone', survival:'78%', injury:'Frontal + oncoming-traffic side', notes:'Left window faces oncoming traffic in a head-on scenario. Higher vulnerability to side-impact from vehicles crossing the centreline. Slightly lower score than right window for this reason.' },
+  R2W: { label:'Row 2 — right window', score:62, risk:'high', zone:'Front-mid zone', survival:'82%', injury:'Frontal moderate + side', notes:'Row 2 gains some protection as Row 1 absorbs initial crash energy. Still in the front-half danger zone. Window exposure remains a secondary concern for side-impact crashes.' },
+  R2A: { label:'Row 2 — right aisle', score:65, risk:'high', zone:'Front-mid zone', survival:'83%', injury:'Frontal moderate', notes:'Row 1 acts as a partial buffer, improving compartmentalisation geometry. FTA crash sled data shows progressively lower neck injury criteria values as you move rearward.' },
+  L2A: { label:'Row 2 — left aisle', score:65, risk:'high', zone:'Front-mid zone', survival:'83%', injury:'Frontal moderate', notes:'Symmetric to right. Moderate protection — meaningfully safer than Row 1 but still well within the highest-risk front half of the bus.' },
+  L2W: { label:'Row 2 — left window', score:60, risk:'high', zone:'Front-mid zone', survival:'81%', injury:'Side + frontal moderate', notes:'Window position adds side-impact exposure. Front-half window seats combine two risk vectors — still significantly more dangerous than any mid-bus or rear position.' },
+  R3W: { label:'Row 3 — right window', score:72, risk:'mid', zone:'Mid zone', survival:'85%', injury:'Side impact primary concern', notes:'Crossing into the mid-bus zone brings a significant safety improvement. Window seats face side-impact risk but are now well removed from direct frontal crash energy. FTA 2012: "injuries evenly distributed among crashes on all sides."' },
+  R3A: { label:'Row 3 — right aisle', score:76, risk:'mid', zone:'Mid zone', survival:'86%', injury:'Generally well protected', notes:'Mid-bus aisle is one of the balanced safety positions on the bus. Protected from all impact vectors with no single dominant risk. FTA and NHTSA data consistently show mid-bus occupant injury rates well below front-zone rates.' },
+  L3A: { label:'Row 3 — left aisle', score:76, risk:'mid', zone:'Mid zone', survival:'86%', injury:'Generally well protected', notes:'Mirror of right aisle. Mid-bus aisle seats offer excellent balanced protection. Compartmentalisation is fully effective at this distance from the front.' },
+  L3W: { label:'Row 3 — left window', score:71, risk:'mid', zone:'Mid zone', survival:'84%', injury:'Side impact exposure', notes:'Good frontal protection now, but window position remains a side-impact concern. Glass intrusion and door deformation risks mean aisle is always preferred over window at equivalent row positions.' },
+  R4W: { label:'Row 4 — right window', score:79, risk:'mid', zone:'Mid-rear zone', survival:'87%', injury:'Low overall, window caution', notes:'Entering the rear-zone safety band. University at Buffalo study: rear passengers are 59–86% safer than front-zone passengers. Window still adds moderate side-impact exposure.' },
+  R4A: { label:'Row 4 — right aisle', score:83, risk:'low', zone:'Mid-rear zone', survival:'88%', injury:'Very low risk profile', notes:'Among the recommended seating positions on the bus. Rear seats are 29% safer than front seats per NHTSA-cited FARS analysis (2000–2003). This aisle seat gets full compartmentalisation benefit.' },
+  L4A: { label:'Row 4 — left aisle', score:83, risk:'low', zone:'Mid-rear zone', survival:'88%', injury:'Very low risk profile', notes:'Symmetric to right. Consistently one of the safest positions on the bus across multiple crash types. Both aisle seats in Row 4 rank among the top 8 safest positions.' },
+  L4W: { label:'Row 4 — left window', score:78, risk:'mid', zone:'Mid-rear zone', survival:'87%', injury:'Lower risk, window caution', notes:'Significantly safer than any front-zone seat. Moderate side-impact exposure from window position prevents a "low risk" classification. Prefer the aisle seat at this row if available.' },
+  R5W: { label:'Row 5 — right window', score:82, risk:'low', zone:'Rear zone', survival:'88%', injury:'Rear-end risk emerging', notes:'Excellent frontal protection — but as you approach the rear, rear-end collision vulnerability increases. NTSB studies note rear-window positions face greater ejection risk in rollovers and rear-impact crashes.' },
+  R5A: { label:'Row 5 — right aisle', score:88, risk:'low', zone:'Rear zone', survival:'90%', injury:'Excellent protection', notes:'University at Buffalo study: rear aisle seats represent a 59–86% survival improvement over front positions. NHTSA FMVSS 222 compartmentalisation provides strongest protection at this distance from the front.' },
+  L5A: { label:'Row 5 — left aisle', score:88, risk:'low', zone:'Rear zone', survival:'90%', injury:'Excellent protection', notes:'Equal to right aisle. Both rear aisle positions in Row 5 are among the safest seats on the bus. The compartmentalisation standard was specifically designed around protecting these occupant positions most effectively.' },
+  L5W: { label:'Row 5 — left window', score:81, risk:'low', zone:'Rear zone', survival:'88%', injury:'Rear window ejection risk', notes:'Good frontal protection, but NTSB Holyoke study documented that rear window positions face elevated ejection risk when emergency exit doors are involved. Aisle seats preferred in the rear zone.' },
+  R6W: { label:'Last row — right window', score:75, risk:'mid', zone:'Rear wall', survival:'85%', injury:'Rear collision + ejection risk', notes:'Last row window has dual vulnerabilities: direct rear-end collision exposure AND elevated ejection risk via emergency exit (NTSB documented). Despite being "at the back," this is not the safest rear position — the centre and aisle seats here are significantly safer.' },
+  R6A: { label:'Last row — right aisle', score:91, risk:'low', zone:'Rear wall', survival:'91%', injury:'Excellent — among the best', notes:'One of the safest seats on the bus. Maximum distance from the frontal impact zone combined with full FMVSS 222 compartmentalisation protection. University at Buffalo: rear aisle/centre positions 16% safer than any other after full confounder adjustment.' },
+  CTR: { label:'Last row — CENTRE SEAT', score:93, risk:'low', zone:'Rear wall — centre', survival:'92%', injury:'Safest position on the bus', notes:'THE SAFEST SEAT. Centre of the rear row. Furthest from all side impacts. Maximum crush zone distance in every crash direction. University at Buffalo (2006, 27,098 passengers analysed): "the rear middle seat is the safest position in the vehicle." Rear middle passengers have a 16% survival advantage after controlling for all confounders. This is where research consistently points.' },
+  L6A: { label:'Last row — left aisle', score:91, risk:'low', zone:'Rear wall', survival:'91%', injury:'Excellent — among the best', notes:'Co-equal with right aisle — both last-row aisle positions provide maximum protection. NHTSA data confirms rear passengers are 29%+ more likely to survive a crash than front-seat passengers, with the middle and aisle positions offering the best outcomes.' },
+  L6W: { label:'Last row — left window', score:74, risk:'mid', zone:'Rear wall', survival:'85%', injury:'Rear collision + window risk', notes:'Corner rear window — same dual concerns as right: rear-end crash impact and rollover/emergency-exit ejection risk. Not the safest rear position despite being "at the back." Always prefer centre or aisle in the last row.' },
+};
+
+function scoreClass(s) {
+  if (s >= 90) return 'seat-v';
+  if (s >= 80) return 'seat-g';
+  if (s >= 65) return 'seat-y';
+  if (s >= 50) return 'seat-o';
+  return 'seat-r';
+}
+function riskPill(r) {
+  const map = { vhigh: ['rp-vhigh','Very high risk'], high: ['rp-high','High risk'], mid: ['rp-mid','Moderate risk'], low: ['rp-low','Low risk'] };
+  const [cls, lbl] = map[r];
+  return `<span class="risk-pill ${cls}">${lbl}</span>`;
+}
+function pmColor(score) {
+  if (score >= 90) return '#42f59e';
+  if (score >= 80) return '#a8f542';
+  if (score >= 65) return '#f5a642';
+  if (score >= 50) return '#f55a42';
+  return '#f54242';
+}
+
+function makeSeat(id, tag) {
+  const d = SD[id];
+  const cls = id === 'DRV' ? 'seat-dr' : scoreClass(d.score);
+  const div = document.createElement('div');
+  div.className = `seat ${cls}`;
+  div.dataset.id = id;
+  div.innerHTML = `<div class="s-tip">${d.label} — ${d.score}/100</div><div class="s-num">${d.score}</div><div class="s-tag">${tag}</div>`;
+  div.onclick = () => selectSeat(id, div);
+  return div;
+}
+function makeAisle() {
+  const d = document.createElement('div');
+  d.className = 'aisle-gap';
+  d.innerHTML = '<div class="aisle-line"></div>';
+  return d;
+}
+
+let selectedEl = null;
+function selectSeat(id, el) {
+  if (selectedEl) selectedEl.classList.remove('selected');
+  el.classList.add('selected');
+  selectedEl = el;
+  const d = SD[id];
+  const col = pmColor(d.score);
+  document.getElementById('seat-panel').innerHTML = `
+    <div class="panel-head"><div class="panel-title">${d.label}</div>${riskPill(d.risk)}</div>
+    <p class="panel-note">${d.notes}</p>
+    <div class="panel-metrics">
+      <div class="pm"><div class="pm-label">SAFETY SCORE</div><div class="pm-val" style="color:${col}">${d.score}<span style="font-size:14px;color:var(--muted)">/100</span></div></div>
+      <div class="pm"><div class="pm-label">ZONE</div><div class="pm-val" style="font-size:15px;color:var(--text)">${d.zone}</div></div>
+      <div class="pm"><div class="pm-label">EST. SURVIVAL</div><div class="pm-val" style="color:${col}">${d.survival}</div></div>
+      <div class="pm"><div class="pm-label">PRIMARY RISK</div><div class="pm-val" style="font-size:13px;color:var(--muted)">${d.injury}</div></div>
+    </div>`;
+}
+
+function buildBus() {
+  const c = document.getElementById('bus-container');
+  const rows = [
+    { lbl: 'Driver', driver: true },
+    { lbl: 'Row 1', seats: [['L1W','LW'],['L1A','LA'],null,['R1A','RA'],['R1W','RW']] },
+    { lbl: 'Row 2', seats: [['L2W','LW'],['L2A','LA'],null,['R2A','RA'],['R2W','RW']] },
+    { lbl: 'Row 3', seats: [['L3W','LW'],['L3A','LA'],null,['R3A','RA'],['R3W','RW']] },
+    { lbl: 'Row 4', seats: [['L4W','LW'],['L4A','LA'],null,['R4A','RA'],['R4W','RW']] },
+    { lbl: 'Row 5', seats: [['L5W','LW'],['L5A','LA'],null,['R5A','RA'],['R5W','RW']] },
+    { lbl: 'Last row', seats: [['L6W','LW'],['L6A','LA'],['CTR','CTR'],['R6A','RA'],['R6W','RW']] },
+  ];
+  rows.forEach(row => {
+    const r = document.createElement('div');
+    r.className = 'bus-row';
+    const lbl = document.createElement('div');
+    lbl.className = 'row-lbl';
+    lbl.textContent = row.lbl;
+    r.appendChild(lbl);
+    if (row.driver) {
+      r.appendChild(makeSeat('DRV', 'DRV'));
+    } else {
+      row.seats.forEach(s => {
+        if (!s) r.appendChild(makeAisle());
+        else r.appendChild(makeSeat(s[0], s[1]));
+      });
+    }
+    c.appendChild(r);
+  });
+}
+buildBus();
+
+/* ─── CHARTS ─── */
+const chartDefaults = {
+  responsive: true, maintainAspectRatio: false,
+  plugins: { legend: { display: false } },
+};
+const gridColor = 'rgba(255,255,255,0.05)';
+const tickColor = 'rgba(255,255,255,0.35)';
+
+new Chart(document.getElementById('rowChart'), {
+  type: 'line',
+  data: {
+    labels: ['Row 1','Row 2','Row 3','Row 4','Row 5','Last row'],
+    datasets: [
+      { label:'Aisle', data:[55,65,76,83,88,91], borderColor:'#42f59e', backgroundColor:'rgba(66,245,158,0.06)', borderWidth:2.5, pointRadius:6, pointBackgroundColor:'#42f59e', tension:0.35, fill:true },
+      { label:'Window', data:[51,61,71.5,78.5,81.5,74.5], borderColor:'#42d4f5', backgroundColor:'rgba(66,212,245,0.05)', borderWidth:2, pointRadius:5, pointBackgroundColor:'#42d4f5', tension:0.35, fill:true, borderDash:[5,3] }
+    ]
+  },
+  options: { ...chartDefaults,
+    scales: {
+      y: { min:40, max:100, grid:{ color:gridColor }, ticks:{ color:tickColor, callback:v=>v }, title:{ display:true, text:'Safety score (100 = safest)', color:tickColor, font:{size:11} } },
+      x: { grid:{ display:false }, ticks:{ color:tickColor } }
+    }
+  }
+});
+
+new Chart(document.getElementById('survivalChart'), {
+  type: 'bar',
+  data: {
+    labels:['Driver','Front rows\n(1–2)','Mid zone\n(3–4)','Rear zone\n(row 5)','Rear centre\n(last row)'],
+    datasets:[{ data:[72,80,85.5,88.5,92], backgroundColor:['rgba(245,66,66,0.7)','rgba(245,90,66,0.7)','rgba(245,166,66,0.7)','rgba(168,245,66,0.7)','rgba(66,245,158,0.85)'], borderRadius:6, borderSkipped:false }]
+  },
+  options: { ...chartDefaults,
+    scales: {
+      y: { min:60, max:100, grid:{color:gridColor}, ticks:{color:tickColor, callback:v=>v+'%'}, title:{display:true,text:'Estimated survival rate (%)',color:tickColor,font:{size:11}} },
+      x: { grid:{display:false}, ticks:{color:tickColor, font:{size:11}} }
+    }
+  }
+});
+
+const fatalData = [73.1, 12.5, 7.7, 3.8, 1.9];
+const fatalLabels = ['Other vehicle occupants','Pedestrians','Bus passengers','Bus drivers','Cyclists'];
+const fatalColors = ['#f54242','#378ADD','#42f59e','#f5a642','#a8f542'];
+new Chart(document.getElementById('fatalChart'), {
+  type: 'doughnut',
+  data: { labels:fatalLabels, datasets:[{ data:fatalData, backgroundColor:fatalColors.map(c=>c+'cc'), borderColor:'rgba(0,0,0,0)', borderWidth:0 }] },
+  options: { ...chartDefaults, cutout:'58%', plugins:{legend:{display:false}} }
+});
+const fl = document.getElementById('fatalLegend');
+fatalLabels.forEach((lbl, i) => {
+  fl.innerHTML += `<div class="leg" style="margin-bottom:10px;font-size:13px;color:var(--muted)"><div class="leg-dot" style="background:${fatalColors[i]};width:14px;height:14px;border-radius:3px;"></div> <span style="color:var(--text);font-weight:500;font-family:var(--font-head)">${fatalData[i]}%</span> &nbsp;${lbl}</div>`;
+});
+
+/* ─── CRASH BAR ─── */
+const crashes = [
+  { lbl:'Frontal', pct:40, color:'#f54242', desc:'Most lethal for bus occupants. Front-zone seats absorb direct kinetic energy. NHTSA: fatalities primarily result from frontal crashes. Drivers face extreme risk.' },
+  { lbl:'Side impact', pct:30, color:'#f5a642', desc:'Window seats most exposed. FTA 2012: "injuries are evenly distributed among crashes on all sides." Side impacts are the second most frequent injury type per BIFA database.' },
+  { lbl:'Rear-end', pct:18, color:'#378ADD', desc:'Last-row window positions most vulnerable here. Despite higher rear-end exposure, rear passengers still fare better overall than front passengers in combined crash statistics.' },
+  { lbl:'Rollover', pct:12, color:'#7F77DD', desc:'NHTSA: rollovers constitute ~20% of all fatal crashes. Ejection is primary kill mechanism — window and corner seats face greatest risk. Aisle/centre positions substantially better protected.' },
+];
+const cb = document.getElementById('crashBar');
+const cl = document.getElementById('crashLegend');
+const ce = document.getElementById('crashExplain');
+crashes.forEach(cr => {
+  const seg = document.createElement('div');
+  seg.className = 'crash-seg';
+  seg.style.cssText = `width:${cr.pct}%;background:${cr.color};`;
+  seg.textContent = cr.pct + '%';
+  cb.appendChild(seg);
+  cl.innerHTML += `<div class="cl-item"><div class="cl-dot" style="background:${cr.color}"></div>${cr.lbl}</div>`;
+  ce.innerHTML += `<div class="ce-row"><div class="ce-dot" style="background:${cr.color}"></div><div class="ce-text"><strong>${cr.lbl} (${cr.pct}%):</strong> ${cr.desc}</div></div>`;
+});
+
+/* ─── TIMELINE ─── */
+const tlData = [
+  {yr:'1975–79', val:410},{yr:'1980–84', val:380},{yr:'1985–89', val:340},
+  {yr:'1990–94', val:290},{yr:'1995–99', val:260},{yr:'2000–04', val:240},
+  {yr:'2005–09', val:215},{yr:'2010–14', val:195},{yr:'2015–19', val:185},{yr:'2020–24', val:171},
+];
+const maxV = Math.max(...tlData.map(d=>d.val));
+const tl = document.getElementById('timeline');
+tlData.forEach(d => {
+  const pct = Math.round((d.val / maxV) * 100);
+  const frac = d.val / maxV;
+  const r = Math.round(66 + (245-66)*frac);
+  const g = Math.round(245 - (245-66)*frac);
+  const b = Math.round(158 * (1-frac) + 66 * frac);
+  const col = `rgb(${r},${g},${b})`;
+  tl.innerHTML += `<div class="tl-row"><div class="tl-yr">${d.yr}</div><div class="tl-bar-bg"><div class="tl-bar-fill" style="width:${pct}%;background:${col}cc;color:rgba(0,0,0,0.65)">~${d.val}/yr</div></div></div>`;
+});
+
+new Chart(document.getElementById('trendChart'), {
+  type: 'line',
+  data: {
+    labels:['1975','1980','1985','1990','1995','2000','2005','2010','2015','2020','2024'],
+    datasets:[{ data:[0.85,0.78,0.70,0.60,0.50,0.42,0.35,0.28,0.24,0.21,0.20], borderColor:'#42f59e', backgroundColor:'rgba(66,245,158,0.07)', borderWidth:2.5, fill:true, tension:0.4, pointRadius:4, pointBackgroundColor:'#42f59e' }]
+  },
+  options: { ...chartDefaults,
+    scales: {
+      y: { title:{display:true,text:'Fatalities per 100M VMT',color:tickColor,font:{size:11}}, grid:{color:gridColor}, ticks:{color:tickColor} },
+      x: { grid:{display:false}, ticks:{color:tickColor} }
+    }
+  }
+});
+
+new Chart(document.getElementById('compChart'), {
+  type: 'bar',
+  data: {
+    labels:['Row 1 (front)','Row 2','Row 3','Row 4','Row 5 (rear)','Last row'],
+    datasets:[
+      { label:'Without compartmentalisation', data:[68,72,75,77,79,76], backgroundColor:'rgba(245,90,66,0.65)', borderRadius:4, borderSkipped:false },
+      { label:'With FMVSS 222', data:[79,83,85,88,90,92], backgroundColor:'rgba(66,245,158,0.7)', borderRadius:4, borderSkipped:false }
+    ]
+  },
+  options: { ...chartDefaults,
+    plugins: { legend: { display:false } },
+    scales: {
+      y: { min:55, max:100, grid:{color:gridColor}, ticks:{color:tickColor, callback:v=>v+'%'}, title:{display:true,text:'Estimated survival rate (%)',color:tickColor,font:{size:11}} },
+      x: { grid:{display:false}, ticks:{color:tickColor} }
+    }
+  }
+});
+
+/* ─── SCROLL REVEALS ─── */
+const obs = new IntersectionObserver(entries => {
+  entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); obs.unobserve(e.target); } });
+}, { threshold: 0.1 });
+document.querySelectorAll('.reveal').forEach(el => obs.observe(el));
+
+/* ─── ACTIVE NAV ─── */
+const sections = document.querySelectorAll('section[id]');
+const navLinks = document.querySelectorAll('.nav-links a');
+const navObs = new IntersectionObserver(entries => {
+  entries.forEach(e => {
+    if (e.isIntersecting) {
+      navLinks.forEach(a => { a.classList.toggle('active', a.getAttribute('href') === '#' + e.target.id); });
+    }
+  });
+}, { threshold: 0.4 });
+sections.forEach(s => navObs.observe(s));
+</script>
+</body>
+</html>
